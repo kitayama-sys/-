@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="司会カンペ">
+  <meta name="theme-color" content="#16213e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <title>司会カンペ</title>
+  <script src="xlsx.full.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      overflow: hidden;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* ヘッダー */
+    .header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      background: #16213e;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 100;
+      border-bottom: 2px solid #0f3460;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .header-buttons {
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      background: #0f3460;
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:active {
+      background: #1a4a7a;
+    }
+
+    /* ページ表示エリア */
+    .page-container {
+      position: fixed;
+      top: 60px;
+      bottom: 80px;
+      left: 0;
+      right: 0;
+      overflow: hidden;
+    }
+
+    .page-wrapper {
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .page-content {
+      padding: 20px;
+      min-height: 100%;
+      transform-origin: top left;
+      transition: transform 0.1s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ページ上段（時間・タイトル） */
+    .page-header {
+      background: #0f3460;
+      border-radius: 12px;
+      padding: 18px 25px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-shrink: 0;
+    }
+
+    .page-time {
+      font-size: 1.6em;
+      font-weight: bold;
+      color: #4fc3f7;
+      background: #1a1a2e;
+      padding: 10px 20px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
+    .page-title {
+      font-size: 1.6em;
+      color: #fff;
+      font-weight: bold;
+      flex: 1;
+    }
+
+    /* メイン＋サイド 2:1 レイアウト */
+    .page-body {
+      display: flex;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .page-main {
+      flex: 2;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .page-side {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-label,
+    .side-label {
+      font-size: 0.85em;
+      color: #4fc3f7;
+      font-weight: bold;
+      margin-bottom: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    /* 司会台本（左 2/3） */
+    .page-text {
+      font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+      line-height: 1.95;
+      white-space: pre-wrap;
+      background: #232946;
+      border-radius: 12px;
+      padding: 24px 28px;
+      border-left: 5px solid #e94560;
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .page-text .highlight {
+      background: #e94560;
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    .page-text .note {
+      color: #888;
+      font-size: 0.8em;
+    }
+
+    /* 右サイド：担当者 */
+    .side-assignee {
+      background: #232946;
+      border-radius: 12px;
+      padding: 16px 18px;
+      border-top: 4px solid #4fc3f7;
+      flex: 0 0 auto;
+    }
+
+    .side-assignee-text {
+      font-size: 1.3em;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      font-weight: 600;
+    }
+
+    /* 右サイド：確認事項・備考 */
+    .side-notes {
+      background: #1e2235;
+      border-radius: 12px;
+      padding: 16px 18px;
+      border-top: 4px solid #888;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .side-notes-text {
+      font-size: 0.95em;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      color: #aaa;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      flex: 1;
+    }
+
+    .side-empty {
+      color: #555;
+      font-size: 0.9em;
+    }
+
+    /* 画面端タップでページ移動 */
+    .nav-tap-zone {
+      position: fixed;
+      top: 60px;
+      bottom: 80px;
+      width: 90px;
+      z-index: 50;
+      display: none;
+    }
+
+    .nav-tap-zone.active {
+      display: block;
+    }
+
+    .nav-tap-left {
+      left: 0;
+    }
+
+    .nav-tap-right {
+      right: 0;
+    }
+
+    .nav-tap-zone:active {
+      background: rgba(79, 195, 247, 0.08);
+    }
+
+    .nav-hint {
+      position: fixed;
+      bottom: 88px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 52, 96, 0.9);
+      color: #aaa;
+      font-size: 13px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      z-index: 49;
+      display: none;
+      pointer-events: none;
+    }
+
+    .nav-hint.active {
+      display: block;
+    }
+
+    /* 編集モード */
+    .btn-edit {
+      background: #e94560;
+    }
+
+    .btn-edit.active {
+      background: #2ecc71;
+    }
+
+    .edit-field {
+      background: #1a1a2e;
+      border: 2px solid #4fc3f7;
+      color: #eee;
+      border-radius: 8px;
+      padding: 10px 14px;
+      width: 100%;
+      font-family: inherit;
+      resize: vertical;
+    }
+
+    .edit-field:focus {
+      outline: none;
+      border-color: #e94560;
+    }
+
+    .edit-time {
+      font-size: 1.4em;
+      font-weight: bold;
+      max-width: 140px;
+    }
+
+    .edit-title {
+      font-size: 1.4em;
+      font-weight: bold;
+      flex: 1;
+    }
+
+    .edit-text {
+      font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+      line-height: 1.95;
+      min-height: 280px;
+      flex: 1;
+    }
+
+    .edit-assignee {
+      font-size: 1.2em;
+      min-height: 60px;
+    }
+
+    .edit-notes {
+      font-size: 0.95em;
+      min-height: 100px;
+      flex: 1;
+      color: #ccc;
+    }
+
+    .view-mode .edit-only {
+      display: none !important;
+    }
+
+    .edit-mode .view-only {
+      display: none !important;
+    }
+
+    .edit-mode .edit-only {
+      display: block;
+    }
+
+    .edit-mode .page-header {
+      gap: 12px;
+    }
+
+    .edit-mode .page-header.edit-only {
+      display: flex;
+    }
+
+    .edit-mode .side-assignee.edit-only,
+    .edit-mode .side-notes.edit-only {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .edit-mode .page-main .edit-text {
+      display: block;
+      flex: 1;
+    }
+
+    /* フッター */
+    .footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 80px;
+      background: #16213e;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 100;
+      border-top: 2px solid #0f3460;
+    }
+
+    .page-indicator {
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .nav-buttons {
+      display: flex;
+      gap: 15px;
+    }
+
+    .nav-btn {
+      width: 60px;
+      height: 50px;
+      font-size: 24px;
+      background: #0f3460;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .nav-btn:active {
+      background: #1a4a7a;
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.3;
+    }
+
+    .zoom-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .zoom-level {
+      font-size: 16px;
+      min-width: 50px;
+      text-align: center;
+    }
+
+    /* 目次モーダル */
+    .toc-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toc-overlay.active {
+      display: flex;
+    }
+
+    .toc-modal {
+      background: #16213e;
+      border-radius: 16px;
+      width: 90%;
+      max-width: 500px;
+      max-height: 80vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .toc-header {
+      padding: 20px;
+      background: #0f3460;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toc-header h2 {
+      font-size: 22px;
+    }
+
+    .toc-close {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 28px;
+      cursor: pointer;
+      padding: 5px 10px;
+    }
+
+    .toc-list {
+      overflow-y: auto;
+      padding: 10px;
+    }
+
+    .toc-item {
+      padding: 18px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      font-size: 20px;
+      transition: background 0.2s;
+    }
+
+    .toc-item:active {
+      background: #0f3460;
+    }
+
+    .toc-item.current {
+      background: #e94560;
+    }
+
+    .toc-number {
+      background: #0f3460;
+      min-width: 36px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 14px;
+      color: #4fc3f7;
+    }
+
+    .toc-item.current .toc-number {
+      background: #fff;
+      color: #e94560;
+    }
+
+    /* 初期画面 */
+    .welcome {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+      padding: 40px;
+    }
+
+    .welcome h2 {
+      font-size: 28px;
+      margin-bottom: 20px;
+      color: #e94560;
+    }
+
+    .welcome p {
+      font-size: 18px;
+      color: #aaa;
+      margin-bottom: 30px;
+      line-height: 1.6;
+    }
+
+    .import-btn {
+      background: #e94560;
+      color: #fff;
+      border: none;
+      padding: 25px 50px;
+      border-radius: 16px;
+      font-size: 24px;
+      cursor: pointer;
+      display: block;
+      margin: 15px 0;
+      min-width: 280px;
+      -webkit-tap-highlight-color: rgba(233, 69, 96, 0.3);
+    }
+
+    .import-btn:active {
+      background: #c73e54;
+      transform: scale(0.98);
+    }
+
+    .file-label {
+      display: block;
+      cursor: pointer;
+    }
+
+    #fileInput {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      font-size: 200px;
+    }
+
+    .file-input-wrapper {
+      position: relative;
+      display: inline-block;
+      overflow: hidden;
+    }
+
+    /* スワイプ中の視覚効果 */
+    .swiping-left .page-content {
+      opacity: 0.7;
+      transform: translateX(-20px);
+    }
+
+    .swiping-right .page-content {
+      opacity: 0.7;
+      transform: translateX(20px);
+    }
+  </style>
+</head>
+<body>
+  <!-- ヘッダー -->
+  <header class="header">
+    <h1>📋 司会カンペ</h1>
+    <div class="header-buttons">
+      <button class="btn" id="tocBtn" onclick="openToc()" style="display:none">📑 目次</button>
+      <button class="btn btn-edit" id="editBtn" onclick="toggleEdit()" style="display:none">✏️ 編集</button>
+      <label class="btn file-label">
+        📂 読込
+        <input type="file" id="fileInputHeader" accept=".txt,.md,.csv,.xlsx,.xls,text/*,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="importFile(event)" style="display:none">
+      </label>
+    </div>
+  </header>
+
+  <!-- 画面端タップゾーン -->
+  <div class="nav-tap-zone nav-tap-left" id="navTapLeft"></div>
+  <div class="nav-tap-zone nav-tap-right" id="navTapRight"></div>
+  <div class="nav-hint" id="navHint">← スワイプまたは画面端タップでページ移動 →</div>
+
+  <!-- ページ表示エリア -->
+  <div class="page-container" id="pageContainer">
+    <div class="page-wrapper" id="pageWrapper">
+      <div class="page-content" id="pageContent">
+        <!-- 初期画面 -->
+        <div class="welcome" id="welcomeScreen">
+          <h2>司会カンペ</h2>
+          <p>Excel（.xlsx）またはテキスト（.txt）を読み込んでください。<br><br>
+          <strong>Excel形式</strong>：時間・題名・司会文・担当者・確認事項・備考<br>
+          <strong>テキスト形式</strong>：「---」で区切り、担当/備考行を記載</p>
+          
+          <div class="file-input-wrapper">
+            <input type="file" id="fileInput" accept=".txt,.md,.csv,.xlsx,.xls,text/*,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="importFile(event)">
+            <button class="import-btn" type="button">📂 ファイルを選択</button>
+          </div>
+        </div>
+        <!-- カンペ表示 -->
+        <div id="cueCard" class="view-mode" style="display:none">
+          <div class="page-header view-only">
+            <span class="page-time" id="pageTime"></span>
+            <h2 class="page-title" id="pageTitle"></h2>
+          </div>
+          <div class="page-header edit-only" style="display:none">
+            <input class="edit-field edit-time" id="editTime" placeholder="18:00">
+            <input class="edit-field edit-title" id="editTitle" placeholder="題名">
+          </div>
+          <div class="page-body">
+            <div class="page-main">
+              <div class="section-label">司会台本</div>
+              <div class="page-text view-only" id="pageText"></div>
+              <textarea class="edit-field edit-text edit-only" id="editText" style="display:none"></textarea>
+            </div>
+            <div class="page-side">
+              <div class="side-assignee view-only">
+                <div class="side-label">担当者</div>
+                <div class="side-assignee-text" id="pageAssignee"></div>
+              </div>
+              <div class="side-assignee edit-only" style="display:none">
+                <div class="side-label">担当者</div>
+                <textarea class="edit-field edit-assignee" id="editAssignee"></textarea>
+              </div>
+              <div class="side-notes view-only">
+                <div class="side-label">確認事項・備考</div>
+                <div class="side-notes-text" id="pageNotes"></div>
+              </div>
+              <div class="side-notes edit-only" style="display:none">
+                <div class="side-label">確認事項・備考</div>
+                <textarea class="edit-field edit-notes" id="editNotes"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- フッター -->
+  <footer class="footer">
+    <div class="zoom-controls">
+      <button class="nav-btn" onclick="zoomOut()">－</button>
+      <span class="zoom-level" id="zoomLevel">100%</span>
+      <button class="nav-btn" onclick="zoomIn()">＋</button>
+    </div>
+    <div class="page-indicator" id="pageIndicator">- / -</div>
+    <div class="nav-buttons">
+      <button class="nav-btn" id="prevBtn" onclick="prevPage()" disabled>◀</button>
+      <button class="nav-btn" id="nextBtn" onclick="nextPage()" disabled>▶</button>
+    </div>
+  </footer>
+
+  <!-- 目次モーダル -->
+  <div class="toc-overlay" id="tocOverlay" onclick="closeToc(event)">
+    <div class="toc-modal" onclick="event.stopPropagation()">
+      <div class="toc-header">
+        <h2>📑 目次</h2>
+        <button class="toc-close" onclick="closeToc()">&times;</button>
+      </div>
+      <div class="toc-list" id="tocList"></div>
+    </div>
+  </div>
+
+  <script>
+    let pages = [];
+    let currentPage = 0;
+    let zoomLevel = 100;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isEditing = false;
+    let swipeSetup = false;
+    const STORAGE_KEY = 'mc-cue-card-pages';
+
+    const EXCEL_TIME_COLS = ['時間', 'time', '時刻'];
+    const EXCEL_TITLE_COLS = ['題名', 'タイトル', 'title', '項目', '名前'];
+    const EXCEL_TEXT_COLS = ['司会文', '司会台本', '台本', '本文', '原稿', '台詞', 'text', '内容', 'スクリプト'];
+    const EXCEL_ASSIGNEE_COLS = ['担当者', '担当', 'assignee'];
+    const EXCEL_CHECK_COLS = ['確認事項', '確認', 'check'];
+    const EXCEL_NOTES_COLS = ['備考', 'メモ', 'notes', '確認事項・備考'];
+
+    // ファイルインポート
+    function importFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const name = file.name.toLowerCase();
+
+      if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            parseExcel(e.target.result);
+            savePagesToStorage();
+            showCueCard();
+            renderPage();
+          } catch (err) {
+            alert('Excelファイルの読み込みに失敗しました。');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const content = e.target.result;
+          if (name.endsWith('.csv')) {
+            parseCsv(content);
+          } else {
+            parseContent(content);
+          }
+          savePagesToStorage();
+          showCueCard();
+          renderPage();
+        };
+        reader.readAsText(file, 'UTF-8');
+      }
+
+      event.target.value = '';
+    }
+
+    // Excelをパース（1行＝1ページ）
+    function parseExcel(arrayBuffer) {
+      if (typeof XLSX === 'undefined') {
+        pages = [{ time: '', title: 'エラー', text: 'Excel読み込み機能が利用できません。', assignee: '', notes: '' }];
+        currentPage = 0;
+        return;
+      }
+
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      pages = parseTableRows(rows);
+      currentPage = 0;
+    }
+
+    // CSVをパース
+    function parseCsv(content) {
+      const rows = content.split(/\r?\n/).map(line => {
+        const cols = [];
+        let current = '';
+        let inQuotes = false;
+
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+              current += '"';
+              i++;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === ',' && !inQuotes) {
+            cols.push(current);
+            current = '';
+          } else {
+            current += ch;
+          }
+        }
+        cols.push(current);
+        return cols;
+      });
+
+      pages = parseTableRows(rows);
+      currentPage = 0;
+    }
+
+    // 表形式（Excel/CSV）をページに変換
+    function parseTableRows(rows) {
+      if (!rows.length) {
+        return [{ time: '', title: 'エラー', text: 'データがありません。', assignee: '', notes: '' }];
+      }
+
+      const header = rows[0].map(cell => String(cell).trim());
+      const findCol = (names) => header.findIndex(h => names.some(n => h.toLowerCase() === n.toLowerCase()));
+
+      let colTime = findCol(EXCEL_TIME_COLS);
+      let colTitle = findCol(EXCEL_TITLE_COLS);
+      let colText = findCol(EXCEL_TEXT_COLS);
+      let colAssignee = findCol(EXCEL_ASSIGNEE_COLS);
+      let colCheck = findCol(EXCEL_CHECK_COLS);
+      let colNotes = findCol(EXCEL_NOTES_COLS);
+      let startRow = 0;
+
+      if (colTime >= 0 || colTitle >= 0 || colText >= 0 || colAssignee >= 0 || colCheck >= 0 || colNotes >= 0) {
+        startRow = 1;
+      } else {
+        colTime = 0;
+        colTitle = 1;
+        colText = 2;
+        colAssignee = 3;
+        colNotes = 4;
+      }
+
+      const result = [];
+
+      for (let i = startRow; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || row.every(cell => formatCellValue(cell) === '')) continue;
+
+        const time = formatCellValue(row[colTime]);
+        const title = formatCellValue(row[colTitle]) || '無題';
+        const text = formatCellValue(row[colText]);
+        const assignee = colAssignee >= 0 ? formatCellValue(row[colAssignee]) : '';
+
+        const noteParts = [];
+        if (colCheck >= 0) {
+          const check = formatCellValue(row[colCheck]);
+          if (check) noteParts.push(check);
+        }
+        if (colNotes >= 0 && colNotes !== colCheck) {
+          const note = formatCellValue(row[colNotes]);
+          if (note) noteParts.push(note);
+        }
+        const notes = noteParts.join('\n');
+
+        if (title === '無題' && !text && !assignee && !notes) continue;
+        result.push({ time, title, text, assignee, notes });
+      }
+
+      if (result.length === 0) {
+        return [{ time: '', title: 'エラー', text: 'データを読み込めませんでした。', assignee: '', notes: '' }];
+      }
+
+      return result;
+    }
+
+    // Excelセルの値を文字列に変換
+    function formatCellValue(value) {
+      if (value == null || value === '') return '';
+
+      if (value instanceof Date) {
+        const h = value.getHours();
+        const m = value.getMinutes();
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+
+      if (typeof value === 'number' && value >= 0 && value < 1) {
+        const totalMinutes = Math.round(value * 24 * 60);
+        const h = Math.floor(totalMinutes / 60);
+        const m = totalMinutes % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+
+      return String(value).trim();
+    }
+
+    // テキストをパース
+    function parseContent(content) {
+      pages = content.split('---').map(page => {
+        const lines = page.trim().split('\n');
+        const firstLine = lines[0] || '';
+
+        let time = '';
+        let title = firstLine;
+
+        if (firstLine.includes('|')) {
+          const parts = firstLine.split('|');
+          time = parts[0].trim();
+          title = parts.slice(1).join('|').trim();
+        }
+
+        let assignee = '';
+        let notes = '';
+        const textLines = [];
+        let i = 1;
+
+        while (i < lines.length) {
+          const line = lines[i];
+          const trimmed = line.trim();
+
+          if (/^担当者[:：]/.test(trimmed) || /^担当[:：]/.test(trimmed) || trimmed.startsWith('【担当】')) {
+            assignee = trimmed.replace(/^担当者[:：]\s*|^担当[:：]\s*|^【担当】\s*/, '');
+            i++;
+            continue;
+          }
+
+          if (/^備考[:：]/.test(trimmed) || /^確認事項[:：]/.test(trimmed) || /^確認[:：]/.test(trimmed) || trimmed.startsWith('【備考】') || trimmed.startsWith('【確認】')) {
+            const inline = trimmed.replace(/^備考[:：]\s*|^確認事項[:：]\s*|^確認[:：]\s*|^【備考】\s*|^【確認】\s*/, '');
+            if (inline) {
+              notes = notes ? notes + '\n' + inline : inline;
+            }
+            i++;
+            while (i < lines.length && lines[i].trim() !== '' && !/^(担当|備考|確認)/.test(lines[i].trim()) && !lines[i].trim().startsWith('【')) {
+              notes = notes ? notes + '\n' + lines[i].trim() : lines[i].trim();
+              i++;
+            }
+            continue;
+          }
+
+          if (trimmed === '' && textLines.length === 0) {
+            i++;
+            continue;
+          }
+
+          break;
+        }
+
+        textLines.push(...lines.slice(i));
+        const text = textLines.join('\n').trim();
+
+        return { time, title, text, assignee, notes };
+      }).filter(page => page.title || page.text || page.assignee || page.notes);
+
+      if (pages.length === 0) {
+        pages = [{ time: '', title: 'エラー', text: 'カンペの内容を読み込めませんでした。', assignee: '', notes: '' }];
+      }
+      currentPage = 0;
+    }
+
+    function formatDisplayText(text) {
+      if (!text) return '';
+      return text
+        .replace(/\[\[(.+?)\]\]/g, '<span class="highlight">$1</span>')
+        .replace(/\(\((.+?)\)\)/g, '<span class="note">$1</span>');
+    }
+
+    function savePagesToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ pages, currentPage }));
+      } catch (e) {}
+    }
+
+    function loadPagesFromStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return false;
+        const data = JSON.parse(saved);
+        if (!data.pages || !data.pages.length) return false;
+        pages = data.pages;
+        currentPage = Math.min(data.currentPage || 0, pages.length - 1);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function saveCurrentPageFromEdit() {
+      if (!pages.length) return;
+      pages[currentPage] = {
+        time: document.getElementById('editTime').value.trim(),
+        title: document.getElementById('editTitle').value.trim() || '無題',
+        text: document.getElementById('editText').value.trim(),
+        assignee: document.getElementById('editAssignee').value.trim(),
+        notes: document.getElementById('editNotes').value.trim()
+      };
+      savePagesToStorage();
+    }
+
+    function toggleEdit() {
+      const cueCard = document.getElementById('cueCard');
+      const editBtn = document.getElementById('editBtn');
+
+      if (isEditing) {
+        saveCurrentPageFromEdit();
+        isEditing = false;
+        cueCard.classList.remove('edit-mode');
+        cueCard.classList.add('view-mode');
+        editBtn.textContent = '✏️ 編集';
+        editBtn.classList.remove('active');
+        setNavigationEnabled(true);
+        renderPage();
+      } else {
+        isEditing = true;
+        cueCard.classList.remove('view-mode');
+        cueCard.classList.add('edit-mode');
+        editBtn.textContent = '✅ 完了';
+        editBtn.classList.add('active');
+        setNavigationEnabled(false);
+        fillEditFields();
+      }
+    }
+
+    function fillEditFields() {
+      const page = pages[currentPage];
+      document.getElementById('editTime').value = page.time || '';
+      document.getElementById('editTitle').value = page.title || '';
+      document.getElementById('editText').value = page.text || '';
+      document.getElementById('editAssignee').value = page.assignee || '';
+      document.getElementById('editNotes').value = page.notes || '';
+    }
+
+    function setNavigationEnabled(enabled) {
+      document.getElementById('navTapLeft').classList.toggle('active', enabled);
+      document.getElementById('navTapRight').classList.toggle('active', enabled);
+      document.getElementById('navHint').classList.toggle('active', enabled);
+    }
+
+    // カンペ表示モードに切り替え
+    function showCueCard() {
+      document.getElementById('welcomeScreen').style.display = 'none';
+      document.getElementById('cueCard').style.display = 'block';
+      document.getElementById('tocBtn').style.display = 'flex';
+      document.getElementById('editBtn').style.display = 'flex';
+      setNavigationEnabled(!isEditing);
+      setupNavigation();
+    }
+
+    // ページをレンダリング
+    function renderPage() {
+      if (isEditing) {
+        fillEditFields();
+        return;
+      }
+
+      const page = pages[currentPage];
+
+      const timeEl = document.getElementById('pageTime');
+      if (page.time) {
+        timeEl.textContent = page.time;
+        timeEl.style.display = 'block';
+      } else {
+        timeEl.style.display = 'none';
+      }
+
+      document.getElementById('pageTitle').textContent = page.title;
+      document.getElementById('pageText').innerHTML = formatDisplayText(page.text);
+
+      const assigneeEl = document.getElementById('pageAssignee');
+      if (page.assignee) {
+        assigneeEl.textContent = page.assignee;
+        assigneeEl.classList.remove('side-empty');
+      } else {
+        assigneeEl.textContent = '—';
+        assigneeEl.classList.add('side-empty');
+      }
+
+      const notesEl = document.getElementById('pageNotes');
+      if (page.notes) {
+        notesEl.textContent = page.notes;
+        notesEl.classList.remove('side-empty');
+      } else {
+        notesEl.textContent = '—';
+        notesEl.classList.add('side-empty');
+      }
+
+      document.getElementById('pageIndicator').textContent = `${currentPage + 1} / ${pages.length}`;
+      document.getElementById('prevBtn').disabled = currentPage === 0;
+      document.getElementById('nextBtn').disabled = currentPage === pages.length - 1;
+      document.getElementById('pageWrapper').scrollTop = 0;
+      applyZoom();
+    }
+
+    // ページ移動
+    function nextPage() {
+      if (isEditing) return;
+      if (currentPage < pages.length - 1) {
+        currentPage++;
+        savePagesToStorage();
+        renderPage();
+      }
+    }
+
+    function prevPage() {
+      if (isEditing) return;
+      if (currentPage > 0) {
+        currentPage--;
+        savePagesToStorage();
+        renderPage();
+      }
+    }
+
+    function goToPage(index) {
+      if (isEditing) return;
+      currentPage = index;
+      savePagesToStorage();
+      renderPage();
+      closeToc();
+    }
+
+    // ズーム
+    function zoomIn() {
+      if (zoomLevel < 200) {
+        zoomLevel += 20;
+        applyZoom();
+      }
+    }
+
+    function zoomOut() {
+      if (zoomLevel > 60) {
+        zoomLevel -= 20;
+        applyZoom();
+      }
+    }
+
+    function applyZoom() {
+      const scale = zoomLevel / 100;
+      document.getElementById('pageContent').style.transform = `scale(${scale})`;
+      document.getElementById('pageContent').style.width = `${100 / scale}%`;
+      document.getElementById('zoomLevel').textContent = `${zoomLevel}%`;
+    }
+
+    // スワイプ・タップでページ移動
+    function setupNavigation() {
+      if (swipeSetup) return;
+      swipeSetup = true;
+
+      const container = document.getElementById('pageContainer');
+      const navLeft = document.getElementById('navTapLeft');
+      const navRight = document.getElementById('navTapRight');
+
+      navLeft.addEventListener('click', () => prevPage());
+      navRight.addEventListener('click', () => nextPage());
+
+      container.addEventListener('touchstart', (e) => {
+        if (isEditing) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      container.addEventListener('touchmove', (e) => {
+        if (isEditing || !touchStartX) return;
+        const diffX = e.touches[0].clientX - touchStartX;
+        const diffY = e.touches[0].clientY - touchStartY;
+        if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 20) {
+          container.classList.toggle('swiping-left', diffX < 0);
+          container.classList.toggle('swiping-right', diffX > 0);
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchend', (e) => {
+        container.classList.remove('swiping-left', 'swiping-right');
+        if (isEditing || !touchStartX) return;
+
+        const diffX = e.changedTouches[0].clientX - touchStartX;
+        const diffY = e.changedTouches[0].clientY - touchStartY;
+
+        if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 50) {
+          if (diffX < 0) nextPage();
+          else prevPage();
+        }
+
+        touchStartX = 0;
+        touchStartY = 0;
+      }, { passive: true });
+    }
+
+    // 目次
+    function openToc() {
+      const list = document.getElementById('tocList');
+      list.innerHTML = pages.map((page, i) => `
+        <div class="toc-item ${i === currentPage ? 'current' : ''}" onclick="goToPage(${i})">
+          <span class="toc-number">${page.time || (i + 1)}</span>
+          <span>${page.title}</span>
+        </div>
+      `).join('');
+      document.getElementById('tocOverlay').classList.add('active');
+    }
+
+    function closeToc(event) {
+      if (!event || event.target === document.getElementById('tocOverlay')) {
+        document.getElementById('tocOverlay').classList.remove('active');
+      }
+    }
+
+    // Service Worker登録（PWA対応）
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js')
+        .then(() => console.log('SW registered'))
+        .catch(() => console.log('SW not available'));
+    }
+
+    // 前回のデータを復元
+    if (loadPagesFromStorage()) {
+      showCueCard();
+      renderPage();
+    }
+  </script>
+</body>
+</html>

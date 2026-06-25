@@ -1,0 +1,18 @@
+{
+  "name": "司会カンペ",
+  "short_name": "カンペ",
+  "description": "司会進行用カンペアプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#16213e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
